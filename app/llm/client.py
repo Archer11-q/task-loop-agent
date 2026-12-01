@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessage
 
-from app.config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL
+from app.config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, EMBEDDING_MODEL, EMBEDDING_DIM
 
 """LLM 调用层：全项目唯一创建 OpenAI 客户端的地方.
 分层原因：
@@ -74,3 +74,27 @@ def chat(messages: list[dict], tools: list[dict] | None = None) -> LLMReply:
     # resp.usage在非流式下一定有；模型/网关异常可能为None
     usage = resp.usage.model_dump() if resp.usage else {}
     return LLMReply(message=_to_message_dict(resp.choices[0].message), usage=usage)
+
+
+# ============ embedding ============
+# 单请求条数上限：服务端对批大小有限制，超了整批一起失败，失败还要整批重来
+EMBEDDING_BATCH_SIZE = 10
+
+
+def embed(texts: list[str]) -> list[list[float]]:
+    """把一批文本向量化，返回与输入等长、同序的向量列表。
+
+    放LLM：在创建客户端存rag，不碰 SDK，密钥和 base_url
+    """
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
+        batch = texts[start:start + EMBEDDING_BATCH_SIZE]
+        resp = get_client().embeddings.create(
+            model=EMBEDDING_MODEL,
+            input=batch,
+            dimensions=EMBEDDING_DIM,  # 维度写进索引指纹，换维度会自动重建
+        )
+        # 不假设返回顺序：按 index 排回去，否则 【来源】和 【文本】会错位
+        vectors.extend([list(d.embedding) for d in sorted(resp.data, key=lambda d: d.index)])
+
+    return vectors
