@@ -224,3 +224,7 @@ __marimo__/
 
 data/
 .idea/
+
+# 个人笔记：RAG 语料，不进版本库（索引缓存也在 data/ 下，同样忽略）
+/NOTES.md
+/notes/
