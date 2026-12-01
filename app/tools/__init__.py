@@ -6,6 +6,7 @@ from .builtin_tools import (
     calculate,
     current_time,
 )
+from .rag_tool import SEARCH_NOTES_SCHEMA, search_notes
 from .todo_tools import (
     ADD_TODO_SCHEMA,
     DELETE_TODO_SCHEMA,
@@ -21,7 +22,8 @@ TOOL_SCHEMA = [
     ADD_TODO_SCHEMA,
     DELETE_TODO_SCHEMA,
     CALCULATE_SCHEMA,
-    CURRENT_TIME_SCHEMA
+    CURRENT_TIME_SCHEMA,
+    SEARCH_NOTES_SCHEMA,
 ]
 
 # 名字 -> 实现。加新工具只改这一张表和上面的 TOOL_SCHEMA
@@ -31,6 +33,7 @@ _HANDLERS = {
     "delete_todo": delete_todo,
     "calculate": calculate,
     "current_time": current_time,
+    "search_notes": search_notes,
 }
 
 
