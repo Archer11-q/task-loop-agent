@@ -61,6 +61,7 @@ def test_search_returns_empty_when_nothing_similar(docs):
 
 def test_tool_reports_not_found(docs, monkeypatch):
     monkeypatch.setattr(rag_tool, "get_index", lambda: docs)
+    monkeypatch.setattr(rag_tool, "RAG_QUERY_REWRITE", False)
 
     payload = json.loads(rag_tool.search_notes("量子力学的薛定谔方程"))
     assert payload["found"] is False
@@ -69,11 +70,24 @@ def test_tool_reports_not_found(docs, monkeypatch):
 
 def test_tool_payload_carries_cite(docs, monkeypatch):
     monkeypatch.setattr(rag_tool, "get_index", lambda: docs)
+    monkeypatch.setattr(rag_tool, "RAG_QUERY_REWRITE", False)
 
     payload = json.loads(rag_tool.search_notes("embedding 批量请求", top_k=1))
 
     assert payload["found"] is True
     assert payload["hits"][0]["cite"].startswith("[来源: NOTES.md#")
+
+
+def test_tool_rewrites_query_when_enabled(docs, monkeypatch):
+    """改写开着时，工具把改写结果一起带回来"""
+    monkeypatch.setattr(rag_tool, "get_index", lambda: docs)
+    monkeypatch.setattr(rag_tool, "RAG_QUERY_REWRITE", True)
+    monkeypatch.setattr(rag_tool, "rewrite_query", lambda question: "embedding 批量请求")
+
+    payload = json.loads(rag_tool.search_notes("上次那个 embedding 的坑"))
+
+    assert payload["rewritten"] == "embedding 批量请求"
+    assert payload["found"] is True
 
 
 def test_cache_skips_reembedding(docs, monkeypatch):
