@@ -7,8 +7,9 @@
 
 import json
 
-from app.config import RAG_TOP_K
+from app.config import RAG_TOP_K, RAG_MODE, RAG_QUERY_REWRITE
 from app.rag.index import get_index
+from app.rag.rewrite import rewrite_query
 
 # 上限保护：模型偶尔会把 top-k 填很大，翻出几十条只会稀释上下文
 MAX_TOP_K = 8
@@ -57,7 +58,16 @@ def search_notes(query: str, top_k: int | None = None) -> str:
 
     # 模型可能传字符串或 0，兜一层比抛 TypeError 温和
     limit = top_k if isinstance(top_k, int) and top_k > 0 else RAG_TOP_K
-    hits = get_index().search(query, top_k=min(limit, MAX_TOP_K))
+
+    # 口语问题先改写成检索友好的 query；原问题仍然参与检索，改写只是做加法
+    rewritten = None
+    extra: tuple[str, ...] = ()
+    if RAG_QUERY_REWRITE:
+        rewritten = rewrite_query(query)
+        if rewritten and rewritten != query:
+            extra = (rewritten,)
+
+    hits = get_index().search(query, top_k=min(limit, MAX_TOP_K), extra_queries=extra)
 
     if not hits:
         # 关键：把【没检索到】明确写进结果，否则模型回拿训练记忆编答案
@@ -65,6 +75,7 @@ def search_notes(query: str, top_k: int | None = None) -> str:
             {
                 "ok": True,
                 "found": False,
+                "mode": RAG_MODE,
                 "hint": "笔记里没有相关内容。回答时请直接说明「资料里没有」，不要推测，也不要用其他工具的返回内容代替。",
             },
             ensure_ascii=False,
@@ -73,6 +84,8 @@ def search_notes(query: str, top_k: int | None = None) -> str:
         {
             "ok": True,
             "found": True,
+            "mode": RAG_MODE,
+            "rewritten": rewritten,  # 改写结果一并回传，方便核对校验
             "count": len(hits),
             "hits": [
                 {
