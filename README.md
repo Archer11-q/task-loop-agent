@@ -13,6 +13,7 @@
 - 上下文管理：按对话轮裁剪，历史超预算自动丢弃最旧的轮次
 - 会话持久化：每轮落库，退出后可按会话恢复继续聊
 - RAG 检索：笔记分块 → 向量化 → top-k，回答带 [来源: 文件名#块号]，检索不到就如实说「资料里没有」
+- 检索调优：向量 + BM25 双通道（RRF 融合）、口语问题查询改写，可开关
 - 测试：存储 / 接口 / 上下文 / 工具 / 循环 / RAG 六层，LLM、embedding 与存储全部替身化
 
 ## 快速开始
@@ -49,6 +50,7 @@ python -m scripts.chat --trace    # 同时打印上下文预算面板
 ```bash
 python -m scripts.demo_rag 我记过哪些 embedding 的坑   # 只验检索，不经模型
 python -m scripts.chat                                # 由 agent 检索并带引用作答
+python -m scripts.eval_retrieval --rewrite --out docs/eval/day16-retrieval.md
 ```
 
 `NOTES.md` 还没写时知识库为空，工具返回 `found=false`，agent 如实回答「资料里没有」。
