@@ -50,3 +50,16 @@ EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1024"))  # 建索引与查询必
 RAG_TOP_K = int(os.getenv("RAG_TOP_K", "3"))
 # 相似度下线：低于它视为「资料里没有」
 RAG_MIN_SCORE = float(os.getenv("RAG_MIN_SCORE", "0.35"))
+
+# 检索模式：vector（只用向量） | hybrid（向量 + BM25 + RRF 融合）
+RAG_MODE = os.getenv("RAG_MODE", "hybrid").lower()
+
+# 查询改写：写则多开一次模型调用，把口语问题改成检索友好 query（默认开启查询改写）
+RAG_QUERY_REWRITE = os.getenv("RAG_QUERY_REWRITE", "1").lower() not in ("0", "false", "no", "")
+
+# RRF 融合常熟：排名越大越平滑
+RAG_RRF_K = int(os.getenv("RAG_RRF_K", "60"))
+
+# BM25 参数：k1 控制词频饱和，b 控制文档长度归一化
+BM25_K1 = float(os.getenv("BM25_K1", "1.5"))
+BM25_B = float(os.getenv("BM25_B", "0.75"))
