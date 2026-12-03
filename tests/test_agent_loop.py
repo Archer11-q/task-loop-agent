@@ -26,15 +26,27 @@ def tool_call(call_id, name, arguments="{}"):
     }
 
 
+class _Sent(list):
+    """sent 的 list 子类：额外挂一份每轮的 tool_choice。
+
+    不给函数对象动态塞属性——IDE 会报「在 function 中找不到引用 choices」。
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.choices: list = []
+
+
 @pytest.fixture
 def fake_chat(monkeypatch):
-    """按脚本依次返回reply：记录每次实际发出去的 message 快照"""
+    """按脚本依次返回 reply：记录每轮的 messages 快照与这一轮带没带 tool_choice"""
 
     def install(replies):
-        sent = []
+        sent = _Sent()
 
-        def _chat(messages, tools=None):
+        def _chat(messages, tools=None, tool_choice=None):
             sent.append(list(messages))
+            sent.choices.append(tool_choice)  # None = 这一轮没有强制工具
             return replies.pop(0)
 
         monkeypatch.setattr("app.agent.loop.chat", _chat)
@@ -111,3 +123,47 @@ def test_resume_appends_to_history(fake_chat):
     assert [m["role"] for m in messages] == ["system", "user", "assistant", "user", "assistant"]
     assert sent[0][-1]["content"] == "u2"
     assert len(history) == 3  # 调用方传进来的列表没被就地修改
+
+
+# ---------- 事后自检 ----------
+def test_selfcheck_retries_when_notes_question_not_searched(fake_chat, monkeypatch):
+    """问笔记类问题却没检索：补一轮强制检索，共三次模型调用"""
+    monkeypatch.setattr("app.agent.loop.execute_tool", lambda name, args: '{"found": true}')
+
+    sent = fake_chat([
+        reply("我记得是 500 字一块。"),  # 没检索就直接答
+        reply(tool_calls=[tool_call("c1", "search_notes", '{"query":"切块 大小"}')]),
+        reply("500 字一块 [来源: notes/06-text-chunking.md#0]"),
+    ])
+
+    answer, messages = run("我笔记里说切块多大一块？", trace=False)
+
+    assert sent.choices[0] is None           # 正常轮不传 tool_choice
+    assert sent.choices[1] is not None       # 自检重试这一轮强制检索
+    assert sent.choices[2] is None           # 重试完恢复为不强制
+    assert "500 字" in answer
+    # 补进去的那条系统提示要留在历史里，方便下次接龙时看到
+    assert any(m["role"] == "system" and "没有检索笔记" in m["content"] for m in messages)
+
+
+def test_selfcheck_skips_non_notes_question(fake_chat):
+    """和笔记无关的问题不额外逼一次检索（不浪费调用）"""
+    sent = fake_chat([reply("现在是十点。")])
+
+    run("现在几点了？", trace=False)
+
+    assert sent.choices == [None]
+
+
+def test_selfcheck_skips_when_search_already_used(fake_chat, monkeypatch):
+    """已经检索过就直接收尾，不重复检索"""
+    monkeypatch.setattr("app.agent.loop.execute_tool", lambda name, args: '{"found": true}')
+
+    sent = fake_chat([
+        reply(tool_calls=[tool_call("c1", "search_notes", '{"query":"切块"}')]),
+        reply("500 字一块。"),
+    ])
+
+    run("笔记里说切块多大？", trace=False)
+
+    assert sent.choices == [None, None]

@@ -82,11 +82,11 @@ def test_tool_rewrites_query_when_enabled(docs, monkeypatch):
     """改写开着时，工具把改写结果一起带回来"""
     monkeypatch.setattr(rag_tool, "get_index", lambda: docs)
     monkeypatch.setattr(rag_tool, "RAG_QUERY_REWRITE", True)
-    monkeypatch.setattr(rag_tool, "rewrite_query", lambda question: "embedding 批量请求")
+    monkeypatch.setattr(rag_tool, "rewrite_queries", lambda question: ["embedding 批量请求"])
 
     payload = json.loads(rag_tool.search_notes("上次那个 embedding 的坑"))
 
-    assert payload["rewritten"] == "embedding 批量请求"
+    assert payload["rewritten"] == ["embedding 批量请求"]
     assert payload["found"] is True
 
 
