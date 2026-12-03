@@ -45,15 +45,18 @@ python -m scripts.chat --trace    # 同时打印上下文预算面板
 
 ### 笔记检索（RAG）
 
-知识库 = 仓库根 `NOTES.md` + `notes/`（目录可不存在；改过文件后索引按指纹自动重建）。
+知识库 = `notes/`（改过文件后索引按指纹自动重建；`NOTES.md` 是索引页，不进检索）。
 
 ```bash
 python -m scripts.demo_rag 我记过哪些 embedding 的坑   # 只验检索，不经模型
 python -m scripts.chat                                # 由 agent 检索并带引用作答
 python -m scripts.eval_retrieval --rewrite --out docs/eval/day16-retrieval.md
+python -m scripts.eval_rag --rewrite                   # 仅检索 + 改写，和不开时对比
+python -m scripts.eval_rag
+python -m scripts.eval_rag --answer --out docs/eval/rag-report.md
 ```
 
-`NOTES.md` 还没写时知识库为空，工具返回 `found=false`，agent 如实回答「资料里没有」。
+`notes/` 为空时知识库为空，工具返回 `found=false`，agent 如实回答「资料里没有」。
 
 ### 测试
 
