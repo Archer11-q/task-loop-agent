@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.config import (BASE, BM25_K1, BM25_B, EMBEDDING_DIM, EMBEDDING_MODEL,
-                        RAG_DOCS, RAG_INDEX_FILE, RAG_MIN_SCORE, RAG_TOP_K,
+                        RAG_DOCS, RAG_EXTRA_QUERY_WEIGHT, RAG_INDEX_FILE, RAG_MIN_SCORE, RAG_TOP_K,
                         RAG_RRF_K, RAG_MODE)
 from app.rag.bm25 import BM25
 from app.rag.chunker import SUPPORTED_SUFFIXES, chunk_file
@@ -222,7 +222,12 @@ class RagIndex:
         best_cos: dict[int, float] = {}  # 文档下标 —> 多路里最高的余弦分，只存储每个chunk在多路里的最高余弦分
 
         # 遍历 原始查询 + 所有改写查询，分别进行 向量检索打分 + BM25 词法检索打分
-        for text in (query, *extra_queries):
+        # 原问题权重 1.0、改写句打 RAG_EXTRA_QUERY_WEIGHT 折：
+        # 改写只该补漏，不该靠多投几票把原查询已经排前的块顶下去
+        for pos, text in enumerate((query, *extra_queries)):
+            # 获取问题权重
+            weight = 1.0 if pos == 0 else RAG_MIN_SCORE
+
             # 计算每个 query 所有 chunk 的余弦相似度
             cos = self._cosine_scores(text)
             # 遍历拿到其中一个chunk 的最大余弦分
@@ -236,7 +241,7 @@ class RagIndex:
             if mode == "hybrid":
                 bm25_scores = self._ensure_bm25().scores(text)  # 计算当前 query 的 BM25 分数
                 for rank, i in enumerate(_top_indexes(bm25_scores, pool), start=1):
-                    rrf[i] = rrf.get(i, 0.0) + 1.0 / (RAG_RRF_K + rank)
+                    rrf[i] = rrf.get(i, 0.0) + weight / (RAG_RRF_K + rank)
 
         # 先按余弦卡准入，再按 RRF 排序；BM25 只能决定排序，不能决定有没有
         ranked = [i for i in rrf if best_cos[i] >= RAG_MIN_SCORE]

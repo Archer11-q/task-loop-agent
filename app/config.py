@@ -36,7 +36,7 @@ _docs_env = os.getenv("RAG_DOCS")
 RAG_DOCS = (
     tuple(Path(p) for p in _docs_env.split(os.pathsep) if p.strip())
     if _docs_env
-    else (BASE / "NOTES.md", BASE / "notes")
+    else (BASE / "notes",)  # NOTES.md 仅作为索引页，不进语料
 )
 
 # 索引缓存：存向量与来源元数据，文件没变时不重复调 embedding
@@ -63,3 +63,6 @@ RAG_RRF_K = int(os.getenv("RAG_RRF_K", "60"))
 # BM25 参数：k1 控制词频饱和，b 控制文档长度归一化
 BM25_K1 = float(os.getenv("BM25_K1", "1.5"))
 BM25_B = float(os.getenv("BM25_B", "0.75"))
+
+# 改写出的额外查询投票权重：原问题：1.0，改写句打折，避免泛化改写句把真答案挤出 top-k
+RAG_EXTRA_QUERY_WEIGHT = float(os.getenv("RAG_EXTRA_QUERY_WEIGHT", "0.5"))
