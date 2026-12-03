@@ -9,7 +9,8 @@ import json
 
 from app.config import RAG_TOP_K, RAG_MODE, RAG_QUERY_REWRITE
 from app.rag.index import get_index
-from app.rag.rewrite import rewrite_query
+from app.rag.rewrite import rewrite_queries
+from app.rag.topics import mentions_note_topic  # 供 agent 层判断"这题在问笔记吗"
 
 # 上限保护：模型偶尔会把 top-k 填很大，翻出几十条只会稀释上下文
 MAX_TOP_K = 8
@@ -60,14 +61,14 @@ def search_notes(query: str, top_k: int | None = None) -> str:
     limit = top_k if isinstance(top_k, int) and top_k > 0 else RAG_TOP_K
 
     # 口语问题先改写成检索友好的 query；原问题仍然参与检索，改写只是做加法
-    rewritten = None
-    extra: tuple[str, ...] = ()
+    rewritten: list[str] = []
     if RAG_QUERY_REWRITE:
-        rewritten = rewrite_query(query)
-        if rewritten and rewritten != query:
-            extra = (rewritten,)
+        rewritten = rewrite_queries(query)
 
-    hits = get_index().search(query, top_k=min(limit, MAX_TOP_K), extra_queries=extra)
+    hits = get_index().search(
+        query, top_k=min(limit, MAX_TOP_K),
+        extra_queries=tuple(rewritten)
+    )
 
     if not hits:
         # 关键：把【没检索到】明确写进结果，否则模型回拿训练记忆编答案

@@ -10,6 +10,7 @@ from app.config import AGENT_MAX_TURNS
 from app.exceptions import AgentMaxTurnsError
 from app.llm import chat
 from app.tools import TOOL_SCHEMA, execute_tool
+from app.tools.rag_tool import mentions_note_topic
 
 SYSTEM_PROMPT = (
     "你是一个待办助手。规则："
@@ -21,6 +22,39 @@ SYSTEM_PROMPT = (
     "6) 回答里每个来自笔记的结论，都在句末标注工具返回的 [来源: 文件名#块号]；"
     "7) 工具返回 found=false 时只回答 [资料里没有]，不要推测，也不要拿别的工具的返回凑答案"
 )
+
+# 事后自检：问题里出现这些词，说明答案应该来自笔记；若整轮没有检索就直接回答，就补一次强制检索
+NOTE_SIGNALS = ("笔记", "记过", "记下来", "上次", "以前", "之前", "我说", "我写", "资料里", "备注")
+SEARCH_TOOL = "search_notes"
+FORCE_SEARCH = {"type": "function", "function": {"name": SEARCH_TOOL}}
+SELF_CHECK_NUDGE = (
+    "你上一轮没有检索笔记就直接回答了。请先调用 search_notes 检索，再回答同一个问题；"
+    "检索不到就明确说「资料里没有」。"
+)
+
+
+def _need_notes(question: str) -> bool:
+    """粗判：这个问题是不是应该去笔记里找答案"""
+    return any(word in question for word in NOTE_SIGNALS)
+
+
+def _answer_without_evidence(answer: str) -> bool:
+    """答案里带笔记主题词、却一个来源都没标 → 可疑，值得补一次检索。
+
+    只看答案侧，不看题面：这样「题面没提笔记、但答的是笔记内容」也能被抓住。
+    """
+    if not answer or "[来源" in answer:
+        return False
+    return mentions_note_topic(answer)
+
+
+def _used_search(history: list[dict]) -> bool:
+    """这一轮历史里没有调用过 search_notes"""
+    return any(
+        tc["function"]["name"] == SEARCH_TOOL
+        for message in history
+        for tc in (message.get("tool_calls") or [])
+    )
 
 
 def print_messages(messages: list[dict]) -> None:
@@ -81,9 +115,14 @@ def run(
 
     total_prompt = 0
     total_completion = 0
+    retried = False  # 事后自检只重试一次
+    force_search = False  # 只在自检重试的那一轮置真
 
     for turn in range(1, limit + 1):
-        reply = chat(history, tools=TOOL_SCHEMA)
+        # forch_search 为真时强制模型调用检索；平时连 tool_choice 参数都不传，
+        extra = {"tool_choice": FORCE_SEARCH} if force_search else {}
+        reply = chat(history, tools=TOOL_SCHEMA,**extra)
+        force_search=False
         history.append(reply.message)
 
         prompt_tokens = reply.usage.get("prompt_tokens") or 0
@@ -94,6 +133,21 @@ def run(
 
         # 收尾轮：先把历史裁到安全线以内再返回，避免下次接龙带着超标历史请求
         if not tool_calls:
+            # 事后自检：三类可疑情况——题面带个人信号 / 题面带笔记主题词 / 答案没标注却讲了笔记内容
+            answer_text = reply.message.get("content") or ""
+            suspect = (
+                _need_notes(task)
+                or mentions_note_topic(task)
+                or _answer_without_evidence(answer_text)
+            )
+            if not retried and not _used_search(history) and suspect:
+                retried=True
+                force_search=True
+                history.append({"role": "system", "content": SELF_CHECK_NUDGE})
+                if trace:
+                    print("⇒ 事后自检：本轮未检索，补一次强制检索")
+                continue
+
             history, dropped, fired = _trim_if_needed(history, prompt_tokens, trace)
             if trace:
                 print_budget_panel(

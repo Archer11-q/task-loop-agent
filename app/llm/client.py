@@ -58,8 +58,15 @@ class LLMReply:
     usage: dict = field(default_factory=dict)
 
 
-def chat(messages: list[dict], tools: list[dict] | None = None) -> LLMReply:
+def chat(
+        messages: list[dict],
+        tools: list[dict] | None = None,
+        tool_choice: dict | str | None = None,
+) -> LLMReply:
     """发一次chat.completions请求，返回assistant message的纯dict
+
+       tool_choice 只在调用方明确要求时才传（例如事后自检要强制检索一次）；
+       默认不传，避免把【本来能直接回答】的问题也强制调用一次工具
        暂不做重试/超时/降级
     """
 
@@ -70,6 +77,9 @@ def chat(messages: list[dict], tools: list[dict] | None = None) -> LLMReply:
     }
     if tools:  # 不能把None塞给SDK
         kwargs["tools"] = tools
+        if tool_choice is not None:
+            kwargs["tool_choice"] = tool_choice
+
     resp = get_client().chat.completions.create(**kwargs)
     # resp.usage在非流式下一定有；模型/网关异常可能为None
     usage = resp.usage.model_dump() if resp.usage else {}

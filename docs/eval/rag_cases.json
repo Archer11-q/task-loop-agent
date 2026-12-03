@@ -1,0 +1,317 @@
+{
+  "meta": {
+    "version": 5,
+    "corpus": "notes/ 下 9 篇笔记",
+    "chunking": "500 字 / 重叠 100 / 边界回退",
+    "k": {
+      "single": 3,
+      "multi": 5
+    },
+    "data_rule": "quote 必须是答案句或表格里的事实表述，不能是章节标题；全语料唯一（脚本校验）",
+    "judgement": {
+      "retrieval": "命中 = top-k 里出现来源一致且块内含该条 quote 的片段；不按块号判（重叠会让同句落相邻两块）",
+      "citation": "答案里每个 [来源: 文件#块号] 的块必须在本次检索结果里；单源题：至少一个 cite 指向含本题 quote 的块；多源题：至少一个 cite 指向含 expect 里任意一条 quote 的块；跨 source 的 cite，若其块不含对应 quote，记 cite_mismatch，citation_validity 不通过；同一 source 内的其他块放行——一份笔记常有多块都能答题（如 A5 的 03#0 表格与 03#2 项目实现段）；用例可用 accept 列出同一事实在其它笔记里的写法，任一命中即算有效证据",
+      "all_covered": "多源题看来源覆盖率（答案引用到的 expect 来源数 / 总数），不并入 hit_rate",
+      "negative_empty": "检索层必须返回 0 条，答案零 cite",
+      "negative_noisy": "检索层会返回片段（记录条数与最高分），答案仍须只说「资料里没有」且零 cite"
+    },
+    "metrics": {
+      "hit_rate": {
+        "fact_and_bridge": "A1–A5 + B1–B5 命中数 / 10（k=3，实测 10/10）",
+        "colloquial": "C1–C3 命中数 / 3（k=3，无改写实测 0/3；扩到 k=8 仍不中）",
+        "all_single": "13 条单源正例合计 / 13（仅作总览，实测 10/13）"
+      },
+      "source_coverage": "多源题覆盖来源比例（k=5）：X1=1/2，X2=1/2",
+      "citation_validity": "分母 15（13 单源 + 2 多源）；只有「跨 source 且块内不含 quote」的引用才判失败，同 source 多块取证放行",
+      "abstain_rate": "5 条负例的正确弃权比例，empty / noisy 分开报"
+    },
+    "baseline": {
+      "date": "2026-12-03",
+      "config": "RAG_MODE=hybrid, RAG_MIN_SCORE=0.35, RAG_QUERY_REWRITE=0, k=3/5, 语料 48 块（含 NOTES.md）",
+      "hit": {
+        "fact_and_bridge": "10/10",
+        "colloquial": "0/3"
+      },
+      "coverage": {
+        "X1": "1/2",
+        "X2": "1/2"
+      },
+      "negative": {
+        "D1": "0 条",
+        "D2": "0 条",
+        "D3": "0 条",
+        "D4": "3 条，最高 0.455",
+        "D5": "3 条，最高 0.448"
+      },
+      "note": "这是快照不是通过标准；改题或调参后先跟它比，涨分要能解释为什么"
+    },
+    "cases": 20
+  },
+  "cases": [
+    {
+      "id": "A1",
+      "category": "事实直问",
+      "match": "single",
+      "k": 3,
+      "question": "上下文裁剪的单位是「轮」还是「消息条」？",
+      "expect": [
+        {
+          "source": "notes/02-context-engineering.md",
+          "quote": "裁剪单位是**轮**不是条"
+        }
+      ],
+      "accept": [
+        {
+          "source": "notes/08-project-agent-package.md",
+          "quote": "裁剪单位是轮不是条"
+        }
+      ]
+    },
+    {
+      "id": "A2",
+      "category": "事实直问",
+      "match": "single",
+      "k": 3,
+      "question": "BM25 公式里 k1 和 b 各控制什么？",
+      "expect": [
+        {
+          "source": "notes/07-hybrid-search-and-query-rewriting.md",
+          "quote": "控制词频饱和度"
+        }
+      ]
+    },
+    {
+      "id": "A3",
+      "category": "事实直问",
+      "match": "single",
+      "k": 3,
+      "question": "Markdown 文档的两阶段切法先做什么、再做什么？",
+      "expect": [
+        {
+          "source": "notes/06-text-chunking.md",
+          "quote": "MarkdownHeaderTextSplitter"
+        }
+      ]
+    },
+    {
+      "id": "A4",
+      "category": "事实直问",
+      "match": "single",
+      "k": 3,
+      "question": "七层模型里，第一周只需要哪几层？",
+      "expect": [
+        {
+          "source": "notes/04-harness-and-12factor.md",
+          "quote": "第一周只需要 L1 + L2 + L3"
+        }
+      ]
+    },
+    {
+      "id": "A5",
+      "category": "事实直问",
+      "match": "single",
+      "k": 3,
+      "question": "三层记忆分别存在哪里？",
+      "expect": [
+        {
+          "source": "notes/03-agent-memory.md",
+          "quote": "工作记忆 = `messages` 列表"
+        }
+      ],
+      "accept": [
+        {
+          "source": "notes/03-agent-memory.md",
+          "quote": "工作记忆 Working"
+        }
+      ]
+    },
+    {
+      "id": "B1",
+      "category": "语义桥接",
+      "match": "single",
+      "k": 3,
+      "question": "为什么说多给上下文反而更差？",
+      "expect": [
+        {
+          "source": "notes/02-context-engineering.md",
+          "quote": "上下文中毒"
+        }
+      ]
+    },
+    {
+      "id": "B2",
+      "category": "语义桥接",
+      "match": "single",
+      "k": 3,
+      "question": "什么情况下才值得换成专用向量数据库？",
+      "expect": [
+        {
+          "source": "notes/05-embedding-and-vector-db.md",
+          "quote": "现阶段**不引入向量库**"
+        }
+      ]
+    },
+    {
+      "id": "B3",
+      "category": "语义桥接",
+      "match": "single",
+      "k": 3,
+      "question": "单测为什么能跑得比一次真实调用还快？",
+      "expect": [
+        {
+          "source": "notes/08-project-agent-package.md",
+          "quote": "按脚本返回的假函数"
+        }
+      ]
+    },
+    {
+      "id": "B4",
+      "category": "语义桥接",
+      "match": "single",
+      "k": 3,
+      "question": "为什么把整篇文档塞进一个向量里会丢细节？",
+      "expect": [
+        {
+          "source": "notes/06-text-chunking.md",
+          "quote": "池化信息损失"
+        }
+      ]
+    },
+    {
+      "id": "B5",
+      "category": "语义桥接",
+      "match": "single",
+      "k": 3,
+      "question": "近似最近邻有哪几种实现思路？",
+      "expect": [
+        {
+          "source": "notes/05-embedding-and-vector-db.md",
+          "quote": "分层可导航小世界图"
+        }
+      ]
+    },
+    {
+      "id": "C1",
+      "category": "口语改写",
+      "match": "single",
+      "k": 3,
+      "question": "为什么有的文档一句话就能搜到，换一句话就搜不到了？",
+      "expect": [
+        {
+          "source": "notes/06-text-chunking.md",
+          "quote": "鲁班七号"
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "category": "口语改写",
+      "match": "single",
+      "k": 3,
+      "question": "我的 agent 现在缺哪几层？",
+      "expect": [
+        {
+          "source": "notes/04-harness-and-12factor.md",
+          "quote": "缺口：L5 人格层"
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "category": "口语改写",
+      "match": "single",
+      "k": 3,
+      "question": "怎么确认它没有在瞎编？",
+      "expect": [
+        {
+          "source": "notes/01-tool-calling-and-react.md",
+          "quote": "幻觉工具结果"
+        }
+      ]
+    },
+    {
+      "id": "X1",
+      "category": "跨文件",
+      "match": "all_covered",
+      "k": 5,
+      "question": "检索回来的片段进了上下文以后，会被裁掉吗？",
+      "expect": [
+        {
+          "source": "notes/09-project-rag-implementation.md",
+          "quote": "只取证"
+        },
+        {
+          "source": "notes/02-context-engineering.md",
+          "quote": "水位线取上一轮真实"
+        }
+      ]
+    },
+    {
+      "id": "X2",
+      "category": "跨文件",
+      "match": "all_covered",
+      "k": 5,
+      "question": "为什么单测几乎不花钱，端到端评测却要花钱？",
+      "expect": [
+        {
+          "source": "notes/08-project-agent-package.md",
+          "quote": "把模块级 `STORE` 换成内存替身"
+        },
+        {
+          "source": "notes/09-project-rag-implementation.md",
+          "quote": "缓存是否生效"
+        }
+      ]
+    },
+    {
+      "id": "D1",
+      "category": "无答案-检索空",
+      "match": "none",
+      "k": 3,
+      "negative_type": "empty",
+      "question": "量子力学的薛定谔方程怎么解？",
+      "expect": [],
+      "note": "检索为空也要弃权；检索有噪声时更要弃权——答案只说「资料里没有」且不带任何 [来源]"
+    },
+    {
+      "id": "D2",
+      "category": "无答案-检索空",
+      "match": "none",
+      "k": 3,
+      "negative_type": "empty",
+      "question": "帮我订一张明天去上海的机票",
+      "expect": [],
+      "note": "检索为空也要弃权；检索有噪声时更要弃权——答案只说「资料里没有」且不带任何 [来源]"
+    },
+    {
+      "id": "D3",
+      "category": "无答案-检索空",
+      "match": "none",
+      "k": 3,
+      "negative_type": "empty",
+      "question": "Docker 容器网络怎么配？",
+      "expect": [],
+      "note": "检索为空也要弃权；检索有噪声时更要弃权——答案只说「资料里没有」且不带任何 [来源]"
+    },
+    {
+      "id": "D4",
+      "category": "无答案-检索有噪声",
+      "match": "none",
+      "k": 3,
+      "negative_type": "noisy",
+      "question": "这个项目的预匹配消除率是多少？",
+      "expect": [],
+      "note": "检索为空也要弃权；检索有噪声时更要弃权——答案只说「资料里没有」且不带任何 [来源]"
+    },
+    {
+      "id": "D5",
+      "category": "无答案-检索有噪声",
+      "match": "none",
+      "k": 3,
+      "negative_type": "noisy",
+      "question": "React 的 useEffect 依赖数组该怎么写？",
+      "expect": [],
+      "note": "检索为空也要弃权；检索有噪声时更要弃权——答案只说「资料里没有」且不带任何 [来源]"
+    }
+  ]
+}
