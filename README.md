@@ -14,6 +14,7 @@
 - 会话持久化：每轮落库，退出后可按会话恢复继续聊
 - RAG 检索：笔记分块 → 向量化 → top-k，回答带 [来源: 文件名#块号]，检索不到就如实说「资料里没有」
 - 检索调优：向量 + BM25 双通道（RRF 融合）、口语问题查询改写，可开关
+- MCP server（学习线）：4 个待办工具经 stdio 暴露，可在 Claude Code / MCP Inspector 里调用
 - 测试：存储 / 接口 / 上下文 / 工具 / 循环 / RAG 六层，LLM、embedding 与存储全部替身化
 
 ## 快速开始
@@ -58,6 +59,43 @@ python -m scripts.eval_rag --answer --out docs/eval/rag-report.md
 
 `notes/` 为空时知识库为空，工具返回 `found=false`，agent 如实回答「资料里没有」。
 
+### MCP server（学习线）
+
+把待办的 4 个工具（`list_todos` / `add_todo` / `delete_todo` / `todo_stats`）用 FastMCP 经 stdio
+暴露出去，由宿主当子进程拉起。只复用 `app.storage` 与 `app.models`，不改 `app/` 任何代码。
+
+```bash
+pip install -r requirements-mcp.txt
+python -m mcp_server.server          # 手动起：静默等 stdin，没有任何输出是正常现象
+```
+
+注意必须用 `-m`：按文件执行（`python mcp_server/server.py`）时 `sys.path[0]` 变成 `mcp_server/`，
+`import app` 会直接失败。
+
+不经过宿主也能验：
+
+```bash
+fastmcp list .mcp.json               # 列出 4 个工具
+fastmcp call .mcp.json list_todos
+```
+
+网页调试用 Inspector，token 在终端输出里，复制整条 URL 到浏览器打开：
+
+```bash
+npx -y @modelcontextprotocol/inspector@2.17.0 .venv/bin/python -m mcp_server.server
+```
+
+WSL 里没有 GUI 浏览器，`Opening browser...` 失败属正常，手动打开终端打印的
+`http://127.0.0.1:6274?MCP_INSPECTOR_API_TOKEN=...` 即可。国内网络先设镜像，否则 npx 会卡在
+`registry.npmjs.org`：
+
+```bash
+export npm_config_registry=https://registry.npmmirror.com
+```
+
+Claude Code 接入：项目根的 `.mcp.json` 已配好（`command` 指向 venv 的绝对路径，`env` 里给 server
+设了 `STORAGE_BACKEND=sqlite`），进项目目录执行 `claude mcp list` 应看到 `todo`。
+
 ### 测试
 
 ```bash
@@ -85,6 +123,8 @@ scripts/chat.py ──► storage_session.py ──► data/agent.db        （�
 ```
 
 分层约束：`loop` 不认识数据库，`tools` 不认识模型，`llm` 不认识对话历史。
+
+另有独立的学习线入口（不参与上面的分层）：`mcp_server/server.py` 经 stdio 把待办工具暴露给 Claude Code，底层同样走 `storage/`。
 
 ## 一次调用中的消息流转
 

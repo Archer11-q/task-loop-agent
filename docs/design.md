@@ -28,6 +28,17 @@ agent/context（纯函数，不依赖任何一层）
 - `deepseek-*` 默认开思考模式；带 `tools` 时必须回传 `reasoning_content`，否则 400。
   本项目是工具循环，`chat()` 对它显式关思考
 
+## MCP 工具层（学习线）
+
+`mcp_server/` 是学习线产物，不进 `app/`，产品功能也不依赖它。
+
+- 复用而非重写：直接调 `get_storage()` 与 `Todo`，待办语义与 CLI / API 一致，MCP 只是换了个入口
+- schema 由 FastMCP 从函数签名与 docstring 生成；`app/tools` 里那份 `TOOL_SCHEMA` 是给 OpenAI
+  function calling 用的，两套不共享
+- 传输用 stdio：stdout 归协议，任何 `print` 都会破坏握手，所以工具只返回字符串、日志走 stderr
+- 启动必须 `python -m mcp_server.server`；按文件执行时 `sys.path[0]` 是 `mcp_server/`，`import app` 失败
+- 与宿主共用同一个 SQLite 文件；`save_todos` 是「整表删除再插入」，同一时刻只应有一个写者
+
 ## 存储抽象
 
 待办有两个后端（`storage_json` / `storage_sqlite`），实现同一套 `load_todos` / `save_todos`，

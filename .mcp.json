@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "todo": {
+      "command": "/home/archer/workspace/task-loop-agent/.venv/bin/python",
+      "args": ["-m", "mcp_server.server"],
+      "env": { "STORAGE_BACKEND": "sqlite" }
+    }
+  }
+}
