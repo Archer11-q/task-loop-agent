@@ -20,6 +20,14 @@ agent/context（纯函数，不依赖任何一层）
 - `llm` 不知道对话历史从哪来，只接收 `messages` 列表
 - `rag` 不知道 agent 存在，只接收文本、吐回带来源的片段
 
+## 模型与凭据
+
+- 对话模型走 `LLM_*`（当前 DeepSeek），embedding 走 `EMBEDDING_*`，各自建客户端：
+  DeepSeek 没有 `/embeddings` 端点，共用一套凭据会让检索直接失败
+- `EMBEDDING_*` 缺省回落到 `DASHSCOPE_*`，再回落到 `LLM_*`，老配置不改也能跑
+- `deepseek-*` 默认开思考模式；带 `tools` 时必须回传 `reasoning_content`，否则 400。
+  本项目是工具循环，`chat()` 对它显式关思考
+
 ## 存储抽象
 
 待办有两个后端（`storage_json` / `storage_sqlite`），实现同一套 `load_todos` / `save_todos`，

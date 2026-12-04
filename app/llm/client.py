@@ -2,7 +2,15 @@ from dataclasses import dataclass, field
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessage
 
-from app.config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, EMBEDDING_MODEL, EMBEDDING_DIM
+from app.config import (
+    LLM_API_KEY,
+    LLM_BASE_URL,
+    LLM_MODEL,
+    EMBEDDING_API_KEY,
+    EMBEDDING_BASE_URL,
+    EMBEDDING_MODEL,
+    EMBEDDING_DIM,
+)
 
 """LLM 调用层：全项目唯一创建 OpenAI 客户端的地方.
 分层原因：
@@ -12,6 +20,7 @@ from app.config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, EMBEDDING_MODEL, EM
 """
 
 _client: OpenAI | None = None
+_embed_client: OpenAI | None = None
 
 
 def get_client() -> OpenAI:
@@ -23,6 +32,22 @@ def get_client() -> OpenAI:
             )
         _client = OpenAI(api_key=LLM_API_KEY, base_url=LLM_BASE_URL)
     return _client
+
+
+def get_embed_client() -> OpenAI:
+    """embedding 专用客户端
+
+       DeepSeek 没有 /embeddings 端点，向量必须继续走百炼，
+       所以不能复用对话模型那套 key / base_url
+    """
+    global _embed_client
+    if _embed_client is None:
+        if not EMBEDDING_API_KEY:
+            raise RuntimeError(
+                "未找到 embedding key：请设置 EMBEDDING_API_KEY 或 DASHSCOPE_API_KEY"
+            )
+        _embed_client = OpenAI(api_key=EMBEDDING_API_KEY, base_url=EMBEDDING_BASE_URL)
+    return _embed_client
 
 
 def _to_message_dict(message: ChatCompletionMessage) -> dict:
@@ -75,6 +100,11 @@ def chat(
         "messages": messages,
         "temperature": 0,  # 低温拿到稳定回复
     }
+    # deepseek 默认开思考模式：带 tools 时必须回传 reasoning_content，否则 400。
+    # 本项目是工具循环，不需要思维链，统一关掉
+    if LLM_MODEL.startswith("deepseek"):
+        kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+
     if tools:  # 不能把None塞给SDK
         kwargs["tools"] = tools
         if tool_choice is not None:
@@ -99,7 +129,7 @@ def embed(texts: list[str]) -> list[list[float]]:
     vectors: list[list[float]] = []
     for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
         batch = texts[start:start + EMBEDDING_BATCH_SIZE]
-        resp = get_client().embeddings.create(
+        resp = get_embed_client().embeddings.create(
             model=EMBEDDING_MODEL,
             input=batch,
             dimensions=EMBEDDING_DIM,  # 维度写进索引指纹，换维度会自动重建

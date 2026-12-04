@@ -19,7 +19,15 @@ LLM_API_KEY = (os.getenv("LLM_API_KEY")
 LLM_BASE_URL = (os.getenv("LLM_BASE_URL")
                 or os.getenv("DASHSCOPE_BASE_URL"))
 
-LLM_MODEL = os.getenv("LLM_MODEL") or "qwen3.7-flash"
+LLM_MODEL = os.getenv("LLM_MODEL") or "deepseek-flash"
+
+# embedding 单独一套凭据：DeepSeek 没有 /embeddings 端点，向量仍走百炼
+EMBEDDING_API_KEY = (os.getenv("EMBEDDING_API_KEY")
+                     or os.getenv("DASHSCOPE_API_KEY")
+                     or LLM_API_KEY)
+EMBEDDING_BASE_URL = (os.getenv("EMBEDDING_BASE_URL")
+                      or os.getenv("DASHSCOPE_BASE_URL")
+                      or LLM_BASE_URL)
 
 # ======================= agent循环 =======================
 # 最大轮数，防止模型无限调工具
@@ -42,7 +50,7 @@ RAG_DOCS = (
 # 索引缓存：存向量与来源元数据，文件没变时不重复调 embedding
 RAG_INDEX_FILE = BASE / "data" / "rag_index.json"
 
-# embedding 与 LLM 共用一个 key /base_url，只是走 /embeddings 端点
+# embedding 用自己的客户端（EMBEDDING_API_KEY / EMBEDDING_BASE_URL），见 llm/client.get_embed_client
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL") or "qwen3.7-text-embedding"
 EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1024"))  # 建索引与查询必须同纬度
 
