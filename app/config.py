@@ -74,3 +74,6 @@ BM25_B = float(os.getenv("BM25_B", "0.75"))
 
 # 改写出的额外查询投票权重：原问题：1.0，改写句打折，避免泛化改写句把真答案挤出 top-k
 RAG_EXTRA_QUERY_WEIGHT = float(os.getenv("RAG_EXTRA_QUERY_WEIGHT", "0.5"))
+
+# MCP 工具配置；不设则不加载，测试不受影响
+MCP_CONFIG = os.getenv("MCP_CONFIG")

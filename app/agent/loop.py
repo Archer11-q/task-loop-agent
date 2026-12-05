@@ -48,13 +48,14 @@ def _answer_without_evidence(answer: str) -> bool:
     return mentions_note_topic(answer)
 
 
-def _used_search(history: list[dict]) -> bool:
-    """这一轮历史里没有调用过 search_notes"""
-    return any(
-        tc["function"]["name"] == SEARCH_TOOL
-        for message in history
-        for tc in (message.get("tool_calls") or [])
-    )
+def _tools_used_this_turn(history: list[dict]) -> bool:
+    """只看最后一条 user 之后：这一轮有没有调用过任何工具
+
+        自检针对的是「凭记忆答笔记内容」；只要这一轮用过工具（待办、MCP 都算），
+        答案就有实打实的依据，不该再被强行补一次检索
+    """
+    start = max(i for i, m in enumerate(history) if m["role"] == "user")
+    return any(m.get("tool_calls") for m in history[start:])
 
 
 def print_messages(messages: list[dict]) -> None:
@@ -140,7 +141,7 @@ def run(
                 or mentions_note_topic(task)
                 or _answer_without_evidence(answer_text)
             )
-            if not retried and not _used_search(history) and suspect:
+            if not retried and not _tools_used_this_turn(history) and suspect:
                 retried=True
                 force_search=True
                 history.append({"role": "system", "content": SELF_CHECK_NUDGE})

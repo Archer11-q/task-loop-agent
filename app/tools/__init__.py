@@ -15,6 +15,7 @@ from .todo_tools import (
     delete_todo,
     list_todos,
 )
+from app.config import MCP_CONFIG
 
 # 模型看到的工具清单
 TOOL_SCHEMA = [
@@ -52,3 +53,17 @@ def execute_tool(name: str, args: dict) -> str:
     except TypeError as e:
         # 模型少串/多传/类型错误，都会被 ** 解包拦下
         return f"错误：工具 {name} 的参数不匹配（{e}），收到的参数是 {args}"
+
+
+# 设置 MCP_CONFIG 后，启动时连接 MCP server 并把工具并进注册表。
+# 以后新增/移除工具只改 .mcp.json，这里和 loop.py 都不用动
+if MCP_CONFIG:
+    import atexit
+    from pathlib import Path
+
+    from mcp_client import build_registry
+
+    _mcp_session, _mcp_schemas, _mcp_handlers = build_registry(Path(MCP_CONFIG))
+    TOOL_SCHEMA.extend(_mcp_schemas)
+    _HANDLERS.update(_mcp_handlers)
+    atexit.register(_mcp_session.close)
