@@ -18,6 +18,14 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
+class McpTimeoutError(RuntimeError):
+    """调用超时：server 没在约定时间内返回，通常意味着它已经卡死或退出"""
+
+
+class McpCallError(RuntimeError):
+    """调用失败：进程挂了、协议错、参数校验失败等"""
+
+
 @dataclass
 class ServerSpec:
     """一个 MCP server 的启动参数，对应 .mcp.json 里 mcpServers 的一条"""
@@ -31,8 +39,9 @@ class ServerSpec:
 class McpSession:
     """持有所有 server 的连接：生命周期和进程一致。"""
 
-    def __init__(self, specs: list[ServerSpec]) -> None:
+    def __init__(self, specs: list[ServerSpec], call_timeout: float = 15.0) -> None:
         self._specs = specs
+        self._call_timeout = call_timeout  # 单次调用硬超时
         self._loop = asyncio.new_event_loop()  # 后台线程的事件循环
         self._thread = threading.Thread(target=self._run_loop, daemon=True)  # 创建守护线程，start()时执行run_loop
         self._queue: asyncio.Queue | None = None  # 跨线程派活
@@ -75,7 +84,9 @@ class McpSession:
                     )
                     read, write = await stack.enter_async_context(stdio_client(params))  # 拉起子进程，返回读写流
                     session = await stack.enter_async_context(ClientSession(read, write))
-                    await session.initialize()  # initialize + initialized 两次握手
+
+                    # initialize + initialized 两次握手 并设置握手超时，避免装死 server 卡死启动
+                    await asyncio.wait_for(session.initialize(), timeout=30)
                     self._sessions[spec.name] = session
 
                 self._ready.set()  # 唤醒主线程 start()
@@ -102,13 +113,13 @@ class McpSession:
 
         # 后台线程已挂
         if self._error is not None:
-            raise RuntimeError(f"MCP 连接失败：{self._error}")
+            raise McpCallError(f"MCP 连接失败：{self._error}")
 
         # 阻塞主线程，直到后台线程返回结果
         fut: concurrent.futures.Future = concurrent.futures.Future()
         # 非阻塞往队列塞元素，线程安全
         self._loop.call_soon_threadsafe(self._queue.put_nowait, (coro_fn, fut, args))
-        return fut.result(timeout=60)
+        return fut.result(timeout=self._call_timeout + 5)  # 多等 5s，把超时判定留给 _call 里面的 wait_for，让报错更准确
 
     async def _list_all(self):
         """汇总所有 server 的工具清单，返回[(server 名，工具对象),...]"""
@@ -121,7 +132,17 @@ class McpSession:
 
     async def _call(self, server: str, tool: str, args: dict):
         """在指定 server 上调用一个工具，返回 SDK 的 CallToolResult"""
-        return await self._sessions[server].call_tool(tool, args)
+        session = self._sessions.get(server)
+        if session is None:
+            raise McpCallError(f"server {server} 未连接")
+
+        try:
+            # 单次调用硬超时：server 卡死时不能把 agent 一直挂住
+            return await asyncio.wait_for(session.call_tool(tool, args), timeout=self._call_timeout)
+        except asyncio.TimeoutError as e:
+            raise McpTimeoutError(f"超过 {self._call_timeout:g} 秒没有返回") from e
+        except Exception as e:  # noqa: BLE001
+            raise McpCallError(str(e)) from e
 
     def list_all_tools(self) -> list[tuple[str, Any]]:
         """同步拿到所有 server 的工具清单"""

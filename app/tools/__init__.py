@@ -15,7 +15,7 @@ from .todo_tools import (
     delete_todo,
     list_todos,
 )
-from app.config import MCP_CONFIG
+from app.config import MCP_CONFIG, MCP_CALL_TIMEOUT
 
 # 模型看到的工具清单
 TOOL_SCHEMA = [
@@ -63,7 +63,11 @@ if MCP_CONFIG:
 
     from mcp_client import build_registry
 
-    _mcp_session, _mcp_schemas, _mcp_handlers = build_registry(Path(MCP_CONFIG))
+    _mcp_session, _mcp_schemas, _mcp_handlers = build_registry(
+        Path(MCP_CONFIG),
+        call_timeout=MCP_CALL_TIMEOUT,  # 单次调用硬超时，避免卡死 agent
+    )
     TOOL_SCHEMA.extend(_mcp_schemas)
     _HANDLERS.update(_mcp_handlers)
-    atexit.register(_mcp_session.close)
+    if _mcp_session is not None:  # server 起不来时是 None，agent 继续用本地工具
+        atexit.register(_mcp_session.close)
