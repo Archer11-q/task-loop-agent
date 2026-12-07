@@ -15,7 +15,7 @@ from .todo_tools import (
     delete_todo,
     list_todos,
 )
-from app.config import MCP_CONFIG, MCP_CALL_TIMEOUT
+from app.config import MCP_CONFIG, MCP_CALL_TIMEOUT, MCP_LOG_FILE, MCP_RISK_FILE
 
 # 模型看到的工具清单
 TOOL_SCHEMA = [
@@ -66,6 +66,8 @@ if MCP_CONFIG:
     _mcp_session, _mcp_schemas, _mcp_handlers = build_registry(
         Path(MCP_CONFIG),
         call_timeout=MCP_CALL_TIMEOUT,  # 单次调用硬超时，避免卡死 agent
+        risk_file=Path(MCP_RISK_FILE),  # 风险覆盖表（可不存在）
+        log_path=Path(MCP_LOG_FILE),  # 审计日志落盘位置
     )
     TOOL_SCHEMA.extend(_mcp_schemas)
     _HANDLERS.update(_mcp_handlers)

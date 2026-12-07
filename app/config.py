@@ -81,3 +81,7 @@ MCP_CONFIG = os.getenv("MCP_CONFIG")
 
 # MCP 单次调用硬超时（秒），超时后把错误回传给模型
 MCP_CALL_TIMEOUT = float(os.getenv("MCP_CALL_TIMEOUT", "15"))
+
+# 风险覆盖表与审计日志：默认落在仓库根和 data/ 下，路径统一在这里管
+MCP_RISK_FILE = os.getenv("MCP_RISK_FILE") or str(BASE / "mcp_risk.json")
+MCP_LOG_FILE = os.getenv("MCP_LOG_FILE") or str(BASE / "data" / "mcp_calls.jsonl")
