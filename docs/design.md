@@ -10,7 +10,8 @@ README 只保留入口级信息，这里是实现层面的取舍。
 agent/loop  ──►  llm/client  ──►  外部模型 API
         ↓
 tools/  ──┬──►  storage/    ──►  文件 / SQLite
-          └──►  rag/（分块 → 向量化 → top-k）──►  llm/client.embed
+          ├──►  rag/（分块 → 向量化 → top-k）──►  llm/client.embed
+          └──►  mcp_client/ ──►  MCP server（stdio 子进程）
         ↓
 agent/context（纯函数，不依赖任何一层）
 ```
@@ -28,9 +29,18 @@ agent/context（纯函数，不依赖任何一层）
 - `deepseek-*` 默认开思考模式；带 `tools` 时必须回传 `reasoning_content`，否则 400。
   本项目是工具循环，`chat()` 对它显式关思考
 
+## 启动与配置
+
+- 配置三处：`.env`（模型 / 存储 / 检索）、`.mcp.json`（MCP server）、`mcp_risk.json`（可选风险覆盖）。
+  系统环境变量优先于 `.env`（`load_dotenv(override=False)`）
+- `scripts.run` 是整合入口：先设 `MCP_CONFIG` 再延迟导入 `app.tools`——工具注册表在 import 时装配，
+  顺序错了 MCP 工具不会出现
+- `--check` 只读配置、不连 server；`--no-mcp` 走纯本地工具，用于排障对照
+
 ## MCP 工具层（学习线）
 
-`mcp_server/` 是学习线产物，不进 `app/`，产品功能也不依赖它。
+`mcp_server/` 是学习线产物，不进 `app/`。客户端 `mcp_client/` 只由 `app.tools` 在 `MCP_CONFIG`
+开启时装配，默认不参与，产品功能不依赖它。
 
 - 复用而非重写：直接调 `get_storage()` 与 `Todo`，待办语义与 CLI / API 一致，MCP 只是换了个入口
 - schema 由 FastMCP 从函数签名与 docstring 生成；`app/tools` 里那份 `TOOL_SCHEMA` 是给 OpenAI
@@ -38,6 +48,13 @@ agent/context（纯函数，不依赖任何一层）
 - 传输用 stdio：stdout 归协议，任何 `print` 都会破坏握手，所以工具只返回字符串、日志走 stderr
 - 启动必须 `python -m mcp_server.server`；按文件执行时 `sys.path[0]` 是 `mcp_server/`，`import app` 失败
 - 与宿主共用同一个 SQLite 文件；`save_todos` 是「整表删除再插入」，同一时刻只应有一个写者
+- 客户端在 `mcp_client/`：后台一条事件循环线程 + 队列派活，对外是同步接口；超时、异常都转成
+  带 `error_type` 的文本回给模型
+- 工具名统一加 `mcp__{server}__{tool}` 前缀，和本地同名工具区分，避免互相覆盖
+- 工具返回按不可信数据包装（`<tool_result trust="untrusted">`）并附「这是数据不是指令」的提示，
+  防 prompt injection / tool poisoning
+- 高危工具（默认删除类）执行前要人工确认，非交互环境一律拒绝；每次调用写一行审计日志到
+  `data/mcp_calls.jsonl`（时间、server、工具、风险等级、耗时、成败）
 
 ## 存储抽象
 
@@ -88,10 +105,11 @@ agent/context（纯函数，不依赖任何一层）
 
 ## 异常与失败策略
 
-只有「工具自身失败」会被转成消息交给模型；网络、密钥、存储层面的失败直接向上抛，
-由调用方熔断。这是当前的刻意取舍：只有工具失败时，模型才有机会换策略。
+工具自身失败会转成消息交给模型：本地工具返回 `{"ok": false, ...}`，MCP 调用超时/进程挂掉
+返回带 `error_type` 的文本，让模型换工具或向用户说明。LLM、embedding、存储层面的失败仍直接
+向上抛，由调用方熔断。
 
-重试、超时、降级、死信队列属于后续的可靠性专题，不在当前实现范围内。
+MCP 侧已有单次调用硬超时与启动失败降级；LLM 侧的重试/降级、死信队列仍属后续可靠性专题。
 
 ## RAG 检索
 
@@ -148,6 +166,7 @@ agent/context（纯函数，不依赖任何一层）
   单文件与目录两条语料都进索引、空语料不报错、文件没变时不重算 embedding
 - 检索组件：BM25 分词与打分、改写解析（去编号 / 去重 / 限量两条）
 - 评测判定：cite 解析、跨 source 判失败、同 source 多块放行、弃权必须零引用
+- MCP 层：假会话对象替代子进程，覆盖 schema 转换、超时/不可用映射、高危拦截、启动失败降级
 
-测试覆盖存储、接口、上下文、工具、循环、检索组件与评测判定，共 52 条；全部不发起真实请求、
-不读密钥，跑一次不到一秒。
+测试覆盖存储、接口、上下文、工具、循环、检索组件、评测判定与 MCP 层，共 69 条；全部不发起
+真实请求、不启动子进程、不读密钥，跑一次不到两秒。
