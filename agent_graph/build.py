@@ -23,8 +23,11 @@ def build_model(model_name: str = LLM_MODEL) -> ChatDeepSeek:
     )
 
 
-def build_graph(model=None, max_turns: int = AGENT_MAX_TURNS, checkpointer=None):
-    """编译一张 ReAct 图；checkpointer 留给 D26 的断点恢复"""
+def build_graph(
+        model=None, max_turns: int = AGENT_MAX_TURNS,
+        checkpointer=None, interrupt_before: list[str] | None = None):
+    """编译一张 ReAct 图；checkpointer + interrupt_before 用于断点恢复"""
+
     model = model or build_model()
     builder = StateGraph(AgentState)
     builder.add_node("llm", make_llm_node(model.bind_tools(TOOLS), max_turns))
@@ -32,7 +35,7 @@ def build_graph(model=None, max_turns: int = AGENT_MAX_TURNS, checkpointer=None)
     builder.add_edge(START, "llm")
     builder.add_conditional_edges("llm", should_continue, ["tools", END])
     builder.add_edge("tools", "llm")  # 工具执行完回到模型，形成循环
-    return builder.compile(checkpointer=checkpointer)
+    return builder.compile(checkpointer=checkpointer, interrupt_before=interrupt_before or [])
 
 
 def run_graph(task: str, graph=None, thread_id: str | None = None):
