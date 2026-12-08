@@ -3,7 +3,6 @@
 跑法：
 CONTEXT_BUDGET_TOKENS=1200 KEEP_RECENT_BLOCKS=4 python -m scripts.demo_context
 """
-from pydantic.v1.networks import host_regex
 
 from app.agent.context import split_blocks, split_system
 from app.agent.loop import run
